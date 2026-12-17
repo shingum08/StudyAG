@@ -1,0 +1,7 @@
+{
+  "name": "office",
+  "version": "1.0.0",
+  "description": "클로드 오피스: 한 줄 요청을 기획자가 묻고, 개발자가 복사본에서 만들고, 검사관이 기준을 잡고, 쉬운 말로 보고합니다. '다시'의 이유는 업무 매뉴얼에 쌓입니다.",
+  "author": { "name": "me" },
+  "keywords": ["office", "agents", "manual", "worktree", "korean"]
+}

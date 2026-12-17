@@ -1,0 +1,15 @@
+{
+  "name": "studyag",
+  "owner": { "name": "shingum08" },
+  "metadata": {
+    "description": "StudyAG — 강의·영상에서 배운 것을 내 클로드에 적용하는 도구 모음"
+  },
+  "plugins": [
+    {
+      "name": "office",
+      "source": "./claude-office/office",
+      "description": "클로드 오피스: 업무 매뉴얼 · 비서 인터뷰 · 직원 채용 · 복사본 작업 · 쉬운 말 보고 · '다시'가 매뉴얼에 쌓이는 구조",
+      "version": "1.0.0"
+    }
+  ]
+}
