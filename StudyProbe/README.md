@@ -5,7 +5,7 @@
 
 설계와 결정 기록: [`docs/StudyProbe_설계서.md`](../docs/StudyProbe_설계서.md)
 
-## 지금 상태 (0.5-usage)
+## 지금 상태 (0.6-gemini)
 
 | 단계 | 내용 | 결과 (갤럭시 S23 울트라) |
 |---|---|---|
@@ -13,6 +13,7 @@
 | 1. 같이 보기 뼈대 | 떠 있는 위젯 + 폰 안 Whisper 받아쓰기 | 통과 · 처리 약 5초 / 덩어리 8~10초, 버린 덩어리 0 |
 | 2. Claude 연결 | 초보자 해설 · 번역 · 챕터 요약 · 압축 노트 | 첫 해설 성공 · 압축 노트 "매우 쓸만함" |
 | 2.5 사용량 기록 | 호출마다 토큰 기록, 오늘·이번 달·기능별 예상 비용 | 빌드 완료 · 폰 확인 전 |
+| 2.6 AI 선택 | Claude · Gemini 무료 등급 · 섞어 쓰기 | 빌드 완료 · 폰 확인 전 |
 
 ## 하는 일
 
@@ -24,6 +25,17 @@
 - **압축 노트:** 챕터 요약과 해설 카드를 모아 전체 흐름 · 요점 · 따라 하기 체크리스트 · 용어집으로 정리하고 `다운로드/StudyProbe/notes`에 저장합니다.
 - **번역:** 최근 2분 외국어를 자연스러운 한국어로 옮깁니다.
 - **📊 사용량 기록:** Claude를 부를 때마다 토큰을 폰 안 파일에 남기고, 오늘 · 이번 달 · 기능별 예상 비용을 보여 줍니다. Console 잔액과 달리 다른 작업과 섞이지 않습니다.
+
+## 어떤 AI로 쓸까 (요금제별)
+
+| 상황 | 추천 설정 | 비용 | 알아 둘 점 |
+|---|---|---|---|
+| Claude Max·Ultra·Team 구독 중 | Claude | 월 API 크레딧 안에서 사실상 추가 비용 없음 | Console 조직을 요금제에 연결해 월 크레딧을 받아야 함 |
+| 구독 없음, 비용 0원이 목표 | Gemini 무료 등급 | 0원 | 보낸 글·화면·프로필을 구글이 제품 개선에 쓸 수 있음. 분당 요청 수 제한. 최신 정보 확인(웹 검색) 불가 |
+| 구독 없음, 해설 품질은 지키고 싶음 | 섞어 쓰기 | 해설·노트만 Claude 유료 (1시간 약 0.16달러 추정) | 챕터 요약·번역은 Gemini 무료. Claude 키는 Console에서 최소 5달러 충전 필요 |
+
+- Gemini 키: [Google AI Studio](https://aistudio.google.com/apikey)에서 구글 계정으로 발급 (결제 정보 불필요)
+- 기본 모델: 해설·노트 `gemini-3.5-flash`, 챕터·번역 `gemini-3.1-flash-lite` (2026-12 무료 등급 모델). 구글이 모델을 자주 바꾸니 앱의 고급 설정에서 이름을 바꿀 수 있습니다.
 
 ## 원칙
 
@@ -48,7 +60,9 @@ app/src/main/
     ├── CaptureState.kt     # 공유 상태 + 받아쓴 글 보관소
     ├── OverlayController.kt# 떠 있는 AI 동그라미와 패널
     ├── Session.kt          # 해설 · 번역 · 챕터 · 압축 노트, 노트 파일 저장
-    ├── ClaudeClient.kt     # Messages API 스트리밍 (외부 라이브러리 없음)
+    ├── LlmClient.kt        # Claude·Gemini 공통 호출 모양
+    ├── ClaudeClient.kt     # Claude Messages API 스트리밍 (외부 라이브러리 없음)
+    ├── GeminiClient.kt     # Gemini streamGenerateContent 스트리밍 (thinkingLevel low)
     ├── Prompts.kt          # 해설자 지시문
     ├── ScreenGrabber.kt    # '화면도 같이 보기' 캡처
     ├── Secrets.kt          # API 키 암호화 보관
@@ -74,7 +88,7 @@ cd StudyAG/StudyProbe
 
 1. ① 녹음·알림 권한 → ② 다른 앱 위에 표시 → ③ 배터리 최적화 끄기
 2. ④ 받아쓰기 모델 내려받기 (small 약 190MB 권장, base 약 60MB)
-3. Claude 연결: [Claude Console](https://platform.claude.com/settings/keys)에서 만든 API 키 저장 → 연결 테스트
+3. AI 연결: AI를 고르고, [Claude Console](https://platform.claude.com/settings/keys) 또는 [Google AI Studio](https://aistudio.google.com/apikey)에서 만든 키 저장 → 연결 테스트
 4. 내 프로필 저장 → ⑤ 같이 보기 시작 → YouTube에서 AI 동그라미 누르기
 
 ## 알려진 제약

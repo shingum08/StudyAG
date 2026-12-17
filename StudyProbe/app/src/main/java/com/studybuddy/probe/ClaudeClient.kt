@@ -11,7 +11,7 @@ import java.net.URL
  * Claude Messages API 스트리밍 클라이언트 (외부 라이브러리 없음).
  * 호출한 스레드에서 실행되므로 반드시 백그라운드 스레드에서 부른다.
  */
-class ClaudeClient(private val apiKey: String) {
+class ClaudeClient(private val apiKey: String) : LlmClient {
 
     data class Usage(
         var input: Int = 0,
@@ -30,13 +30,13 @@ class ClaudeClient(private val apiKey: String) {
      * @param onText 글자가 도착할 때마다 지금까지 받은 전체 글
      * @return 완성된 글과 사용량
      */
-    fun stream(
+    override fun stream(
         model: String,
         system: String,
         userContent: JSONArray,
         maxTokens: Int,
-        webSearch: Boolean = false,
-        onText: (String) -> Unit = {},
+        webSearch: Boolean,
+        onText: (String) -> Unit,
     ): Pair<String, Usage> {
         val body = JSONObject()
             .put("model", model)

@@ -14,10 +14,11 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * 같이 보기 한 번(영상 한 편)의 Claude 작업을 맡는다.
- * - 초보자 해설: 누르면 모으던 소리를 바로 받아쓰고, 최근 3분 + 챕터 요약 + 프로필(+화면)을 Sonnet에 보낸다.
- * - 챕터 요약: 받아쓴 글이 4분 쌓일 때마다 Haiku로 자동 요약.
- * - 압축 노트: 챕터 요약과 해설 카드를 모아 Sonnet으로 정리하고 파일로 저장.
+ * 같이 보기 한 번(영상 한 편)의 AI 작업을 맡는다.
+ * - 초보자 해설: 누르면 모으던 소리를 바로 받아쓰고, 최근 3분 + 챕터 요약 + 프로필(+화면)을 '무거운 모델'에 보낸다.
+ * - 챕터 요약: 받아쓴 글이 4분 쌓일 때마다 '가벼운 모델'로 자동 요약.
+ * - 압축 노트: 챕터 요약과 해설 카드를 모아 '무거운 모델'로 정리하고 파일로 저장.
+ * AI 선택: claude(모두 Claude) · gemini(모두 Gemini 무료 등급) · mix(해설·노트는 Claude, 챕터·번역은 Gemini)
  */
 class Session(
     private val ctx: Context,
@@ -44,17 +45,32 @@ class Session(
 
     private val sonnet get() = prefs.getString("sonnetModel", "claude-sonnet-5-5")!!.trim()
     private val haiku get() = prefs.getString("haikuModel", "claude-haiku-5-5")!!.trim()
-    private val profile get() = prefs.getString("profile", Prompts.DEFAULT_PROFILE)!!.ifBlank { Prompts.DEFAULT_PROFILE }
-    private val autoChapters get() = prefs.getBoolean("autoChapters", true)
+    private val geminiMain get() = prefs.getString("geminiMainModel", "gemini-3.5-flash")!!.trim()
+    private val geminiLight get() = prefs.getString("geminiLightModel", "gemini-3.1-flash-lite")!!.trim()
+    private val provider get() = prefs.getString("provider", "claude")!!
 
-    private fun client(): ClaudeClient? {
-        val key = Secrets.apiKey(ctx)
+    /** 어떤 서비스의 어떤 모델로 부를지 */
+    private class Route(val client: LlmClient, val model: String, val isGemini: Boolean)
+
+    private fun route(heavy: Boolean, silent: Boolean = false): Route? {
+        val useGemini = when (provider) {
+            "gemini" -> true
+            "mix" -> !heavy
+            else -> false
+        }
+        val key = if (useGemini) Secrets.key(ctx, "gemini") else Secrets.apiKey(ctx)
         if (key.isNullOrBlank()) {
-            CaptureState.update { it.copy(busy = null, cardTitle = "설정 필요", card = "Claude API 키가 없습니다. 앱 화면의 'Claude 연결'에서 키를 저장하세요.") }
+            if (!silent) {
+                val which = if (useGemini) "Gemini" else "Claude"
+                CaptureState.update { it.copy(busy = null, cardTitle = "설정 필요", card = "$which API 키가 없습니다. 앱 화면의 'AI 연결'에서 키를 저장하세요.") }
+            }
             return null
         }
-        return ClaudeClient(key)
+        return if (useGemini) Route(GeminiClient(key), if (heavy) geminiMain else geminiLight, true)
+        else Route(ClaudeClient(key), if (heavy) sonnet else haiku, false)
     }
+    private val profile get() = prefs.getString("profile", Prompts.DEFAULT_PROFILE)!!.ifBlank { Prompts.DEFAULT_PROFILE }
+    private val autoChapters get() = prefs.getBoolean("autoChapters", true)
 
     private fun mmss(t: Double) = String.format(Locale.US, "%d:%02d", (t / 60).toInt(), (t % 60).toInt())
 
@@ -80,7 +96,8 @@ class Session(
         if (!busy.compareAndSet(false, true)) return
         userExec.submit {
             try {
-                val c = client() ?: return@submit
+                val r = route(heavy = true) ?: return@submit
+                val search = webSearch && !r.isGemini   // 최신 정보 확인은 Claude 전용
                 CaptureState.update { it.copy(busy = "방금 들은 말 받아쓰는 중…", cardTitle = "초보자 해설", card = "") }
                 flush()
                 awaitIdle(8_000)
@@ -106,15 +123,16 @@ class Session(
                             (if (withScreen && image == null) "\n\n(화면 캡처에 실패해 화면 없이 설명합니다.)" else ""),
                     ),
                 )
-                CaptureState.update { it.copy(busy = if (webSearch) "최신 정보 확인하며 쓰는 중…" else "설명 쓰는 중…") }
-                val system = Prompts.EXPLAIN + (if (webSearch) Prompts.WEB_SEARCH_NOTE else "")
-                val (text, usage) = c.stream(sonnet, system, content, 1400, webSearch) { partial ->
+                CaptureState.update { it.copy(busy = if (search) "최신 정보 확인하며 쓰는 중…" else "설명 쓰는 중…") }
+                val system = Prompts.EXPLAIN + (if (search) Prompts.WEB_SEARCH_NOTE else "")
+                val (text, usage) = r.client.stream(r.model, system, content, 1400, search) { partial ->
                     CaptureState.update { it.copy(card = partial) }
                 }
                 synchronized(cards) { cards.add(Card(now, "초보자 해설", text)) }
                 dirty = true
-                recordUsage(usage, "해설", sonnet)
-                CaptureState.update { it.copy(busy = null, card = text) }
+                recordUsage(usage, "해설", r.model)
+                val tail = if (webSearch && r.isGemini) "\n\n(Gemini 무료 등급에서는 '최신 정보 확인'을 쓸 수 없어 영상 내용만으로 설명했어요.)" else ""
+                CaptureState.update { it.copy(busy = null, card = text + tail) }
             } catch (e: Exception) {
                 CaptureState.update { it.copy(busy = null, card = "해설을 받지 못했어요.\n${e.message}") }
             } finally {
@@ -129,7 +147,7 @@ class Session(
         if (!busy.compareAndSet(false, true)) return
         userExec.submit {
             try {
-                val c = client() ?: return@submit
+                val r = route(heavy = false) ?: return@submit
                 CaptureState.update { it.copy(busy = "방금 들은 말 받아쓰는 중…", cardTitle = "번역", card = "") }
                 flush()
                 awaitIdle(8_000)
@@ -140,10 +158,10 @@ class Session(
                     return@submit
                 }
                 CaptureState.update { it.copy(busy = "번역하는 중…") }
-                val (text, usage) = c.stream(haiku, Prompts.TRANSLATE, JSONArray().put(ClaudeClient.text(recent)), 1200) { partial ->
+                val (text, usage) = r.client.stream(r.model, Prompts.TRANSLATE, JSONArray().put(ClaudeClient.text(recent)), 1200) { partial ->
                     CaptureState.update { it.copy(card = partial) }
                 }
-                recordUsage(usage, "번역", haiku)
+                recordUsage(usage, "번역", r.model)
                 CaptureState.update { it.copy(busy = null, card = text) }
             } catch (e: Exception) {
                 CaptureState.update { it.copy(busy = null, card = "번역을 받지 못했어요.\n${e.message}") }
@@ -170,12 +188,12 @@ class Session(
         val text = store.textBetween(from, to)
         chapterEnd = to
         if (text.length < 40) return
-        val c = Secrets.apiKey(ctx)?.let { ClaudeClient(it) } ?: return
+        val r = route(heavy = false, silent = true) ?: return
         try {
-            val (summary, usage) = c.stream(haiku, Prompts.CHAPTER, JSONArray().put(ClaudeClient.text(text)), 400)
+            val (summary, usage) = r.client.stream(r.model, Prompts.CHAPTER, JSONArray().put(ClaudeClient.text(text)), 400)
             synchronized(chapters) { chapters.add(Chapter(from, to, summary)) }
             dirty = true
-            recordUsage(usage, "챕터", haiku)
+            recordUsage(usage, "챕터", r.model)
             CaptureState.update { it.copy(chapters = chapters.size) }
         } catch (e: Exception) {
             CaptureState.update { it.copy(lastCallTokens = "챕터 요약 실패: ${e.message}") }
@@ -188,7 +206,7 @@ class Session(
         if (!busy.compareAndSet(false, true)) return
         userExec.submit {
             try {
-                val c = client() ?: return@submit
+                val r = route(heavy = true) ?: return@submit
                 CaptureState.update { it.copy(busy = "남은 부분 정리하는 중…", cardTitle = "압축 노트", card = "") }
                 flush()
                 awaitIdle(8_000)
@@ -205,12 +223,12 @@ class Session(
                 }
                 CaptureState.update { it.copy(busy = "압축 노트 쓰는 중…") }
                 val input = "[내 프로필]\n$profile\n\n[챕터 요약]\n${chaptersText()}\n\n[시청 중 요청한 해설 카드]\n$cardsText"
-                val (text, usage) = c.stream(sonnet, Prompts.NOTE, JSONArray().put(ClaudeClient.text(input)), 2500) { partial ->
+                val (text, usage) = r.client.stream(r.model, Prompts.NOTE, JSONArray().put(ClaudeClient.text(input)), 2500) { partial ->
                     CaptureState.update { it.copy(card = partial) }
                 }
                 note = text
                 dirty = true
-                recordUsage(usage, "압축노트", sonnet)
+                recordUsage(usage, "압축노트", r.model)
                 val saved = saveNoteFile()
                 CaptureState.update { it.copy(busy = null, card = text, noteSavedTo = saved) }
             } catch (e: Exception) {

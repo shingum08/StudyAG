@@ -8,6 +8,7 @@ import java.io.File
  * Claude 호출 한 번마다 토큰 사용량을 폰 안 파일(usage.jsonl)에 한 줄씩 남긴다.
  * Console 잔액은 다른 작업과 섞이므로, 이 앱이 쓴 양만 따로 보기 위한 기록이다.
  * 예상 비용 = 앱이 센 토큰 × 공개 가격(2026-12 기준). 실제 청구와 조금 다를 수 있다.
+ * Gemini는 무료 등급 기준이라 0원으로 계산한다.
  */
 object UsageLog {
 
@@ -65,6 +66,8 @@ object UsageLog {
     }
 
     fun costOf(e: Entry): Double? {
+        // Gemini 무료 등급은 0원 (유료 등급 결제를 연결했다면 실제 청구는 다름)
+        if (e.model.startsWith("gemini")) return 0.0
         var p = prices.firstOrNull { e.model.startsWith(it.first) }?.second ?: return null
         val prompt = e.input + e.cacheRead + e.cacheWrite
         if (e.model.startsWith("claude-haiku-5-5") && prompt > 100_000) p = haikuLong

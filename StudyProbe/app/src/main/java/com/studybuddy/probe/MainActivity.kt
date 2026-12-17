@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     private lateinit var modelGroup: RadioGroup
     private lateinit var langGroup: RadioGroup
     private lateinit var keyStatus: TextView
+    private lateinit var geminiStatus: TextView
     @Volatile private var downloading = false
     private val render: (CaptureState.Snapshot) -> Unit = { show(it) }
 
@@ -80,8 +81,8 @@ class MainActivity : Activity() {
             }
         }.also { col.addView(it) }
 
-        text("같이 보기 · 3주차", 22f, true)
-        text("옆에서 같이 보며 설명해 주는 해설자. 받아쓰기는 폰 안에서 하고, 🧒 초보자 해설·번역·압축 노트를 누를 때와 4분마다 챕터를 요약할 때만 Claude에 글을 보냅니다. 소리는 어디로도 보내지 않습니다.", 14f)
+        text("같이 보기 · 0.6", 22f, true)
+        text("옆에서 같이 보며 설명해 주는 해설자. 받아쓰기는 폰 안에서 하고, 🧒 초보자 해설·번역·압축 노트를 누를 때와 4분마다 챕터를 요약할 때만 고른 AI(Claude 또는 Gemini)에 글을 보냅니다. 소리는 어디로도 보내지 않습니다.", 14f)
 
         text("준비", 18f, true)
         button("① 권한 허용 (녹음·알림)") { requestBasicPermissions() }
@@ -114,13 +115,36 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean("ytOnly", v).apply() }
         }.also { col.addView(it) }
 
-        text("Claude 연결", 18f, true)
+        text("AI 연결", 18f, true)
+        text("어떤 AI로 설명을 받을지 고르세요. 받아쓰기는 어느 쪽이든 폰 안에서 합니다.", 13f)
+        val providerNote = TextView(this)
+        RadioGroup(this).apply {
+            listOf(
+                "claude" to "Claude · 설명이 가장 정확 (유료, Max·Ultra·Team 요금제는 월 크레딧 포함)",
+                "gemini" to "Gemini 무료 등급 · 비용 0원",
+                "mix" to "섞어 쓰기 · 해설·압축 노트는 Claude, 챕터 요약·번역은 Gemini 무료",
+            ).forEach { (value, label) ->
+                addView(RadioButton(this@MainActivity).apply {
+                    id = android.view.View.generateViewId(); text = label; tag = value
+                    isChecked = prefs.getString("provider", "claude") == value
+                })
+            }
+            setOnCheckedChangeListener { g, id ->
+                prefs.edit().putString("provider", g.findViewById<RadioButton>(id).tag as String).apply()
+                refreshProviderNote(providerNote)
+            }
+        }.also { col.addView(it) }
+        providerNote.textSize = 13f
+        col.addView(providerNote)
+        refreshProviderNote(providerNote)
+
+        text("Claude API 키", 15f, true)
         val keyInput = EditText(this).apply {
             hint = "Anthropic API 키 (sk-ant-…)"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             isSingleLine = true
         }.also { col.addView(it) }
-        button("키 저장") {
+        button("Claude 키 저장") {
             val k = keyInput.text.toString().trim()
             if (k.length < 20) { keyStatus.text = "키가 너무 짧습니다. 다시 확인해 주세요."; return@button }
             Secrets.saveApiKey(this, k)
@@ -128,9 +152,28 @@ class MainActivity : Activity() {
             refreshKeyStatus()
         }
         keyStatus = text("", 13f)
-        button("연결 테스트 (Haiku, 약 30토큰)") { testConnection() }
-        button("📊 사용량 기록 보기") { startActivity(Intent(this, UsageActivity::class.java)) }
+        button("Claude 연결 테스트 (Haiku, 약 30토큰)") { testConnection() }
         refreshKeyStatus()
+
+        text("Gemini API 키", 15f, true)
+        text("aistudio.google.com/apikey 에서 구글 계정으로 무료 발급 (결제 정보 불필요)", 13f)
+        val gKeyInput = EditText(this).apply {
+            hint = "Gemini API 키"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSingleLine = true
+        }.also { col.addView(it) }
+        button("Gemini 키 저장") {
+            val k = gKeyInput.text.toString().trim()
+            if (k.length < 20) { geminiStatus.text = "키가 너무 짧습니다. 다시 확인해 주세요."; return@button }
+            Secrets.saveKey(this, "gemini", k)
+            gKeyInput.setText("")
+            refreshKeyStatus()
+        }
+        geminiStatus = text("", 13f)
+        button("Gemini 연결 테스트 (무료)") { testGemini() }
+        refreshKeyStatus()
+
+        button("📊 사용량 기록 보기") { startActivity(Intent(this, UsageActivity::class.java)) }
 
         text("내 프로필 ('나에게' 항목에 쓰임)", 15f, true)
         val profileInput = EditText(this).apply {
@@ -143,7 +186,7 @@ class MainActivity : Activity() {
             CaptureState.update { it.copy(message = "프로필을 저장했습니다.") }
         }
         CheckBox(this).apply {
-            text = "챕터 요약 자동 만들기 (4분마다, Haiku)"
+            text = "챕터 요약 자동 만들기 (4분마다, 가벼운 모델)"
             isChecked = prefs.getBoolean("autoChapters", true)
             setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean("autoChapters", v).apply() }
         }.also { col.addView(it) }
@@ -155,8 +198,10 @@ class MainActivity : Activity() {
             col.addView(e)
             e.setOnFocusChangeListener { _, has -> if (!has) prefs.edit().putString(key, e.text.toString().trim().ifEmpty { def }).apply() }
         }
-        modelField("sonnetModel", "claude-sonnet-5-5", "해설·압축 노트 모델")
-        modelField("haikuModel", "claude-haiku-5-5", "챕터 요약·번역 모델")
+        modelField("sonnetModel", "claude-sonnet-5-5", "Claude 해설·압축 노트 모델")
+        modelField("haikuModel", "claude-haiku-5-5", "Claude 챕터 요약·번역 모델")
+        modelField("geminiMainModel", "gemini-3.5-flash", "Gemini 해설·압축 노트 모델 (무료 등급 모델만)")
+        modelField("geminiLightModel", "gemini-3.1-flash-lite", "Gemini 챕터 요약·번역 모델 (무료 등급 모델만)")
         text("받아쓰기 스레드 수 (S23 울트라: 4와 6 비교해 보세요)", 13f)
         RadioGroup(this).apply {
             orientation = RadioGroup.HORIZONTAL
@@ -237,8 +282,44 @@ class MainActivity : Activity() {
     }
 
     private fun refreshKeyStatus() {
-        val k = Secrets.apiKey(this)
-        keyStatus.text = if (k.isNullOrBlank()) "🔑 키가 아직 없습니다." else "🔑 키 저장됨 (…${k.takeLast(4)}). 폰 안에 암호화해 보관합니다."
+        fun line(k: String?) = if (k.isNullOrBlank()) "🔑 키가 아직 없습니다." else "🔑 키 저장됨 (…${k.takeLast(4)}). 폰 안에 암호화해 보관합니다."
+        if (::keyStatus.isInitialized) keyStatus.text = line(Secrets.apiKey(this))
+        if (::geminiStatus.isInitialized) geminiStatus.text = line(Secrets.key(this, "gemini"))
+    }
+
+    private fun refreshProviderNote(v: TextView) {
+        v.text = when (prefs.getString("provider", "claude")) {
+            "gemini" -> "ℹ️ Gemini 무료 등급은 비용이 들지 않는 대신, 보낸 받아쓴 글·화면·프로필을 구글이 제품 개선에 쓸 수 있습니다. " +
+                "분당 요청 수 제한이 있고, '최신 정보 확인'(웹 검색)은 쓸 수 없습니다. Gemini 키만 있으면 됩니다."
+            "mix" -> "ℹ️ 해설·압축 노트는 Claude(유료), 4분마다의 챕터 요약과 번역은 Gemini 무료 등급으로 보냅니다. " +
+                "챕터용 받아쓴 글은 구글이 제품 개선에 쓸 수 있습니다. Claude 키와 Gemini 키가 모두 필요합니다."
+            else -> "ℹ️ 모두 Claude로 보냅니다. 1시간 강의에 약 0.17달러(추정). Claude 키만 있으면 됩니다."
+        }
+    }
+
+    private fun testGemini() {
+        val k = Secrets.key(this, "gemini")
+        if (k.isNullOrBlank()) { geminiStatus.text = "먼저 Gemini 키를 저장하세요."; return }
+        geminiStatus.text = "연결 확인 중…"
+        val models = listOf(
+            prefs.getString("geminiLightModel", "gemini-3.1-flash-lite")!!,
+            prefs.getString("geminiMainModel", "gemini-3.5-flash")!!,
+        )
+        Thread {
+            val lines = models.map { model ->
+                try {
+                    val (t, u) = GeminiClient(k).stream(
+                        model, "한 단어로만 답한다.",
+                        org.json.JSONArray().put(ClaudeClient.text("연결 확인. '성공'이라고만 답해.")), 10,
+                    )
+                    runCatching { UsageLog.add(this, "연결테스트", model, u) }
+                    "✅ $model: $t (${u.total}토큰, 무료)"
+                } catch (e: Exception) {
+                    "❌ $model: ${e.message}"
+                }
+            }
+            runOnUiThread { geminiStatus.text = lines.joinToString("\n") }
+        }.start()
     }
 
     private fun testConnection() {
@@ -253,7 +334,7 @@ class MainActivity : Activity() {
                     org.json.JSONArray().put(ClaudeClient.text("연결 확인. '성공'이라고만 답해.")), 10,
                 )
                 runCatching { UsageLog.add(this, "연결테스트", model, u) }
-                "✅ 연결 성공 ($model 응답: $t · ${u.total}토큰)"
+                "✅ Claude 연결 성공 ($model 응답: $t · ${u.total}토큰)"
             } catch (e: Exception) {
                 "❌ ${e.message}"
             }

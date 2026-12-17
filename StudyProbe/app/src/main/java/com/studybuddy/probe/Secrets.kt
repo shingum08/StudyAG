@@ -28,20 +28,28 @@ object Secrets {
         return gen.generateKey()
     }
 
-    fun saveApiKey(ctx: Context, value: String) {
+    // Claude 키는 예전 이름(iv/key) 그대로, 다른 서비스 키는 이름을 붙여 보관
+    private fun names(name: String) = if (name == "claude") "iv" to "key" else "iv_$name" to "key_$name"
+
+    fun saveApiKey(ctx: Context, value: String) = saveKey(ctx, "claude", value)
+    fun apiKey(ctx: Context): String? = key(ctx, "claude")
+
+    fun saveKey(ctx: Context, name: String, value: String) {
+        val (ivName, keyName) = names(name)
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.ENCRYPT_MODE, key())
         val enc = c.doFinal(value.trim().toByteArray())
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
-            .putString("iv", Base64.encodeToString(c.iv, Base64.NO_WRAP))
-            .putString("key", Base64.encodeToString(enc, Base64.NO_WRAP))
+            .putString(ivName, Base64.encodeToString(c.iv, Base64.NO_WRAP))
+            .putString(keyName, Base64.encodeToString(enc, Base64.NO_WRAP))
             .apply()
     }
 
-    fun apiKey(ctx: Context): String? {
+    fun key(ctx: Context, name: String): String? {
+        val (ivName, keyName) = names(name)
         val p = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-        val iv = p.getString("iv", null) ?: return null
-        val enc = p.getString("key", null) ?: return null
+        val iv = p.getString(ivName, null) ?: return null
+        val enc = p.getString(keyName, null) ?: return null
         return try {
             val c = Cipher.getInstance("AES/GCM/NoPadding")
             c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
