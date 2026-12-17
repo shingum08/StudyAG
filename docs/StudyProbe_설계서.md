@@ -49,6 +49,15 @@ Claude Max 구독자가 아닌 사용자도 쓸 수 있도록, 설명을 맡길 
 
 Gemini는 모델 이름이 자주 바뀌어 앱의 고급 설정에서 바꿀 수 있게 했고, 사용량 기록에서는 무료 등급 기준 0원으로 계산합니다. Meta Muse Spark는 API가 미국 개발자에게만 열려 있고, OpenAI API는 가입 무료 크레딧이 없어 제외했습니다.
 
+앱의 ‘AI 연결’에서 먼저 사용자 종류를 고르면, 그에 맞는 단계와 키 발급 링크만 보입니다(0.7).
+
+| 사용자 종류 | 할 일 | 링크 |
+| --- | --- | --- |
+| Claude Max·Ultra·Team 구독자 | 1) 월 API 크레딧 받기 2) API 키 만들기 3) 키 저장·연결 테스트 | [월 크레딧 안내](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans), [Claude Console 키 페이지](https://platform.claude.com/settings/keys) |
+| 무료 사용자 | 1) Gemini API 키 만들기 2) 키 저장·연결 테스트 | [Google AI Studio 키 페이지](https://aistudio.google.com/apikey) |
+
+구독자가 '챕터 요약·번역만 Gemini'를 켜면 섞어 쓰기가 되고, 이때는 Gemini 키 입력 칸도 함께 보입니다. 키가 빠져 있으면 첫 화면 상태 줄에 어떤 키가 필요한지 표시합니다.
+
 ## 사용자 흐름
 
 '같이 보기'를 한 번 켜면, 그 뒤로는 위젯을 한 번 탭하고 기능을 고르는 두 동작으로 결과가 나옵니다.

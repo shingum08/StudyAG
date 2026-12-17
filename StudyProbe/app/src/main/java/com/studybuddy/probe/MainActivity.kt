@@ -50,6 +50,7 @@ class MainActivity : Activity() {
     private lateinit var langGroup: RadioGroup
     private lateinit var keyStatus: TextView
     private lateinit var geminiStatus: TextView
+    private var mixBox: CheckBox? = null
     @Volatile private var downloading = false
     private val render: (CaptureState.Snapshot) -> Unit = { show(it) }
 
@@ -116,63 +117,87 @@ class MainActivity : Activity() {
         }.also { col.addView(it) }
 
         text("AI 연결", 18f, true)
-        text("어떤 AI로 설명을 받을지 고르세요. 받아쓰기는 어느 쪽이든 폰 안에서 합니다.", 13f)
-        val providerNote = TextView(this)
+        text("어떤 사용자인지 고르면, 그에 맞는 키 만드는 곳과 입력 칸이 나옵니다. 받아쓰기는 어느 쪽이든 폰 안에서 합니다.", 13f)
+        val claudePanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val geminiPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun pText(p: LinearLayout, s: String, size: Float = 13f, bold: Boolean = false) = TextView(this).apply {
+            text = s; textSize = size
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, pad / 3, 0, pad / 3)
+        }.also { p.addView(it) }
+        fun pButton(p: LinearLayout, s: String, onClick: () -> Unit) = Button(this).apply {
+            text = s; isAllCaps = false; setOnClickListener { onClick() }
+        }.also { p.addView(it) }
+        fun pLink(p: LinearLayout, label: String, url: String) = pButton(p, "🔗 $label") {
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
+        }
+        fun pKeyInput(p: LinearLayout, hintText: String) = EditText(this).apply {
+            hint = hintText
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSingleLine = true
+        }.also { p.addView(it) }
+
         RadioGroup(this).apply {
             listOf(
-                "claude" to "Claude · 설명이 가장 정확 (유료, Max·Ultra·Team 요금제는 월 크레딧 포함)",
-                "gemini" to "Gemini 무료 등급 · 비용 0원",
-                "mix" to "섞어 쓰기 · 해설·압축 노트는 Claude, 챕터 요약·번역은 Gemini 무료",
+                "claude" to "Claude Max·Ultra·Team 구독자",
+                "gemini" to "무료 사용자 (구독 없음)",
             ).forEach { (value, label) ->
                 addView(RadioButton(this@MainActivity).apply {
-                    id = android.view.View.generateViewId(); text = label; tag = value
-                    isChecked = prefs.getString("provider", "claude") == value
+                    id = android.view.View.generateViewId(); text = label; tag = value; textSize = 16f
+                    isChecked = userType() == value
                 })
             }
             setOnCheckedChangeListener { g, id ->
-                prefs.edit().putString("provider", g.findViewById<RadioButton>(id).tag as String).apply()
-                refreshProviderNote(providerNote)
+                prefs.edit().putString("userType", g.findViewById<RadioButton>(id).tag as String).apply()
+                applyProvider()
+                showPanels(claudePanel, geminiPanel)
             }
         }.also { col.addView(it) }
-        providerNote.textSize = 13f
-        col.addView(providerNote)
-        refreshProviderNote(providerNote)
+        col.addView(claudePanel)
+        col.addView(geminiPanel)
 
-        text("Claude API 키", 15f, true)
-        val keyInput = EditText(this).apply {
-            hint = "Anthropic API 키 (sk-ant-…)"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            isSingleLine = true
-        }.also { col.addView(it) }
-        button("Claude 키 저장") {
+        // ── Claude 구독자 ──
+        pText(claudePanel, "Claude로 설명받기", 15f, true)
+        pText(claudePanel, "구독에 포함된 월 API 크레딧(Max 월 100달러, Ultra 월 200달러)으로 씁니다. 1시간 강의에 약 0.17달러(추정)라 크레딧 안에서 충분해요. Pro·무료 요금제에는 월 크레딧이 없어 Console에서 따로 충전해야 합니다.")
+        pText(claudePanel, "1단계 · 월 API 크레딧 받기 (처음 한 번)", 14f, true)
+        pText(claudePanel, "Console 조직을 내 구독에 연결하면 매달 크레딧이 들어옵니다. 쓰지 않은 크레딧은 매달 사라져요.")
+        pLink(claudePanel, "월 크레딧 받는 방법 (Claude 고객센터)", "https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans")
+        pText(claudePanel, "2단계 · API 키 만들기", 14f, true)
+        pText(claudePanel, "Claude Console 로그인 → '키 생성' → 이름(예: StudyProbe) → 나오는 sk-ant-… 키를 바로 복사하세요. 전체 키는 한 번만 보여 줍니다.")
+        pLink(claudePanel, "Claude Console 열기 (API 키 만들기)", "https://platform.claude.com/settings/keys")
+        pText(claudePanel, "3단계 · 키 붙여넣기", 14f, true)
+        val keyInput = pKeyInput(claudePanel, "Claude API 키 (sk-ant-…)")
+        pButton(claudePanel, "Claude 키 저장") {
             val k = keyInput.text.toString().trim()
-            if (k.length < 20) { keyStatus.text = "키가 너무 짧습니다. 다시 확인해 주세요."; return@button }
+            if (k.length < 20) { keyStatus.text = "키가 너무 짧습니다. 다시 확인해 주세요."; return@pButton }
             Secrets.saveApiKey(this, k)
             keyInput.setText("")
-            refreshKeyStatus()
+            refreshKeyStatus(); refreshModelInfo()
         }
-        keyStatus = text("", 13f)
-        button("Claude 연결 테스트 (Haiku, 약 30토큰)") { testConnection() }
-        refreshKeyStatus()
+        keyStatus = pText(claudePanel, "")
+        pButton(claudePanel, "Claude 연결 테스트 (약 30토큰)") { testConnection() }
 
-        text("Gemini API 키", 15f, true)
-        text("aistudio.google.com/apikey 에서 구글 계정으로 무료 발급 (결제 정보 불필요)", 13f)
-        val gKeyInput = EditText(this).apply {
-            hint = "Gemini API 키"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            isSingleLine = true
-        }.also { col.addView(it) }
-        button("Gemini 키 저장") {
+        // ── 무료 사용자 (Gemini) ──
+        pText(geminiPanel, "Gemini 무료 등급으로 설명받기", 15f, true)
+        pText(geminiPanel, "구글 Gemini의 무료 등급을 씁니다. 비용 0원, 결제 정보도 필요 없어요.")
+        pText(geminiPanel, "알아 둘 점\n• 보낸 받아쓴 글·화면·프로필을 구글이 제품 개선에 쓸 수 있습니다.\n• 분당 요청 수 제한이 있어, 연달아 누르면 잠시 기다려야 할 수 있어요.\n• '최신 정보 확인'(웹 검색)은 쓸 수 없어요.\n• 설명 품질은 Claude보다 조금 떨어질 수 있습니다.")
+        pText(geminiPanel, "1단계 · API 키 만들기", 14f, true)
+        pText(geminiPanel, "Google AI Studio에 구글 계정으로 로그인 → 'API 키 만들기' → 키 복사.")
+        pLink(geminiPanel, "Google AI Studio 열기 (API 키 만들기)", "https://aistudio.google.com/apikey")
+        pText(geminiPanel, "2단계 · 키 붙여넣기", 14f, true)
+        val gKeyInput = pKeyInput(geminiPanel, "Gemini API 키")
+        pButton(geminiPanel, "Gemini 키 저장") {
             val k = gKeyInput.text.toString().trim()
-            if (k.length < 20) { geminiStatus.text = "키가 너무 짧습니다. 다시 확인해 주세요."; return@button }
+            if (k.length < 20) { geminiStatus.text = "키가 너무 짧습니다. 다시 확인해 주세요."; return@pButton }
             Secrets.saveKey(this, "gemini", k)
             gKeyInput.setText("")
-            refreshKeyStatus()
+            refreshKeyStatus(); refreshModelInfo()
         }
-        geminiStatus = text("", 13f)
-        button("Gemini 연결 테스트 (무료)") { testGemini() }
-        refreshKeyStatus()
+        geminiStatus = pText(geminiPanel, "")
+        pButton(geminiPanel, "Gemini 연결 테스트 (무료)") { testGemini() }
 
+        refreshKeyStatus()
+        showPanels(claudePanel, geminiPanel)
         button("📊 사용량 기록 보기") { startActivity(Intent(this, UsageActivity::class.java)) }
 
         text("내 프로필 ('나에게' 항목에 쓰임)", 15f, true)
@@ -198,6 +223,16 @@ class MainActivity : Activity() {
             col.addView(e)
             e.setOnFocusChangeListener { _, has -> if (!has) prefs.edit().putString(key, e.text.toString().trim().ifEmpty { def }).apply() }
         }
+        mixBox = CheckBox(this).apply {
+            text = "Claude 구독자: 챕터 요약·번역만 Gemini 무료로 보내 크레딧 아끼기 (Gemini 키 필요, 그 글은 구글이 제품 개선에 쓸 수 있음)"
+            isChecked = prefs.getBoolean("mixGemini", false)
+            setOnCheckedChangeListener { _, v ->
+                prefs.edit().putBoolean("mixGemini", v).apply()
+                applyProvider()
+                showPanels(claudePanel, geminiPanel)
+            }
+        }.also { col.addView(it) }
+        showPanels(claudePanel, geminiPanel)
         modelField("sonnetModel", "claude-sonnet-5-5", "Claude 해설·압축 노트 모델")
         modelField("haikuModel", "claude-haiku-5-5", "Claude 챕터 요약·번역 모델")
         modelField("geminiMainModel", "gemini-3.5-flash", "Gemini 해설·압축 노트 모델 (무료 등급 모델만)")
@@ -258,8 +293,17 @@ class MainActivity : Activity() {
     private fun refreshModelInfo() {
         if (!::modelInfo.isInitialized || downloading) return
         val overlayOk = Settings.canDrawOverlays(this)
+        val provider = prefs.getString("provider", "claude")
+        val needClaude = provider != "gemini" && Secrets.apiKey(this).isNullOrBlank()
+        val needGemini = provider != "claude" && Secrets.key(this, "gemini").isNullOrBlank()
+        val aiLine = when {
+            needClaude && needGemini -> "\n⚠️ AI 연결: Claude 키와 Gemini 키를 저장해 주세요 (아래 'AI 연결')"
+            needClaude -> "\n⚠️ AI 연결: Claude 키를 저장해 주세요 (아래 'AI 연결')"
+            needGemini -> "\n⚠️ AI 연결: Gemini 키를 저장해 주세요 (아래 'AI 연결')"
+            else -> ""
+        }
         modelInfo.text = (if (modelReady()) "✅ ${selectedModel()} 모델 준비됨" else "⬇️ ${selectedModel()} 모델을 아직 받지 않았습니다") +
-            (if (overlayOk) "" else "\n⚠️ 다른 앱 위에 표시 권한이 아직 꺼져 있습니다 (②)")
+            (if (overlayOk) "" else "\n⚠️ 다른 앱 위에 표시 권한이 아직 꺼져 있습니다 (②)") + aiLine
     }
 
     private fun show(s: CaptureState.Snapshot) {
@@ -287,14 +331,28 @@ class MainActivity : Activity() {
         if (::geminiStatus.isInitialized) geminiStatus.text = line(Secrets.key(this, "gemini"))
     }
 
-    private fun refreshProviderNote(v: TextView) {
-        v.text = when (prefs.getString("provider", "claude")) {
-            "gemini" -> "ℹ️ Gemini 무료 등급은 비용이 들지 않는 대신, 보낸 받아쓴 글·화면·프로필을 구글이 제품 개선에 쓸 수 있습니다. " +
-                "분당 요청 수 제한이 있고, '최신 정보 확인'(웹 검색)은 쓸 수 없습니다. Gemini 키만 있으면 됩니다."
-            "mix" -> "ℹ️ 해설·압축 노트는 Claude(유료), 4분마다의 챕터 요약과 번역은 Gemini 무료 등급으로 보냅니다. " +
-                "챕터용 받아쓴 글은 구글이 제품 개선에 쓸 수 있습니다. Claude 키와 Gemini 키가 모두 필요합니다."
-            else -> "ℹ️ 모두 Claude로 보냅니다. 1시간 강의에 약 0.17달러(추정). Claude 키만 있으면 됩니다."
+    private fun userType() = prefs.getString(
+        "userType",
+        if (prefs.getString("provider", "claude") == "gemini") "gemini" else "claude",
+    )!!
+
+    /** 사용자 종류 + 섞어 쓰기 설정 → 실제로 부를 AI(provider) */
+    private fun applyProvider() {
+        val provider = when {
+            userType() == "gemini" -> "gemini"
+            prefs.getBoolean("mixGemini", false) -> "mix"
+            else -> "claude"
         }
+        prefs.edit().putString("provider", provider).apply()
+        refreshModelInfo()
+    }
+
+    private fun showPanels(claude: LinearLayout, gemini: LinearLayout) {
+        val t = userType()
+        val mix = t == "claude" && prefs.getBoolean("mixGemini", false)
+        claude.visibility = if (t == "claude") android.view.View.VISIBLE else android.view.View.GONE
+        gemini.visibility = if (t == "gemini" || mix) android.view.View.VISIBLE else android.view.View.GONE
+        mixBox?.visibility = if (t == "claude") android.view.View.VISIBLE else android.view.View.GONE
     }
 
     private fun testGemini() {

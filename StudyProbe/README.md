@@ -5,7 +5,7 @@
 
 설계와 결정 기록: [`docs/StudyProbe_설계서.md`](../docs/StudyProbe_설계서.md)
 
-## 지금 상태 (0.6-gemini)
+## 지금 상태 (0.7-onboarding)
 
 | 단계 | 내용 | 결과 (갤럭시 S23 울트라) |
 |---|---|---|
@@ -14,6 +14,7 @@
 | 2. Claude 연결 | 초보자 해설 · 번역 · 챕터 요약 · 압축 노트 | 첫 해설 성공 · 압축 노트 "매우 쓸만함" |
 | 2.5 사용량 기록 | 호출마다 토큰 기록, 오늘·이번 달·기능별 예상 비용 | 빌드 완료 · 폰 확인 전 |
 | 2.6 AI 선택 | Claude · Gemini 무료 등급 · 섞어 쓰기 | 빌드 완료 · 폰 확인 전 |
+| 2.7 사용자 종류 고르기 | "Claude 구독자 / 무료 사용자"를 고르면 맞는 키 발급 링크와 입력 칸만 표시 | 빌드 완료 · 폰 확인 전 |
 
 ## 하는 일
 
@@ -88,7 +89,10 @@ cd StudyAG/StudyProbe
 
 1. ① 녹음·알림 권한 → ② 다른 앱 위에 표시 → ③ 배터리 최적화 끄기
 2. ④ 받아쓰기 모델 내려받기 (small 약 190MB 권장, base 약 60MB)
-3. AI 연결: AI를 고르고, [Claude Console](https://platform.claude.com/settings/keys) 또는 [Google AI Studio](https://aistudio.google.com/apikey)에서 만든 키 저장 → 연결 테스트
+3. AI 연결: 내가 어떤 사용자인지 고르면 할 일과 링크가 나옵니다.
+   - **Claude Max·Ultra·Team 구독자:** [월 API 크레딧 받기](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans) → [Claude Console에서 키 만들기](https://platform.claude.com/settings/keys) → 키 저장 → 연결 테스트
+   - **무료 사용자:** [Google AI Studio에서 키 만들기](https://aistudio.google.com/apikey) → 키 저장 → 연결 테스트
+   - 구독자가 크레딧을 더 아끼려면 고급 설정의 '챕터 요약·번역만 Gemini' (섞어 쓰기)
 4. 내 프로필 저장 → ⑤ 같이 보기 시작 → YouTube에서 AI 동그라미 누르기
 
 ## 알려진 제약
