@@ -1,0 +1,80 @@
+# StudyProbe — 유튜브 같이 보기 해설자
+
+전문가의 영상을 초보자가 따라 할 수 있는 말로 바꿔 주는 Android 앱입니다.
+엄마가 아이와 TV를 보며 옆에서 하나하나 설명해 주듯, YouTube 강의를 같이 들으며 "저게 무슨 말이야? 그래서 뭘 하라는 거야?"에 바로 답합니다.
+
+설계와 결정 기록: [`docs/StudyProbe_설계서.md`](../docs/StudyProbe_설계서.md)
+
+## 지금 상태 (0.4-week3)
+
+| 단계 | 내용 | 결과 (갤럭시 S23 울트라) |
+|---|---|---|
+| 0. 소리 캡처 검증 | YouTube 소리만 골라 듣기 | 통과 · 59초 중 55초 감지 |
+| 1. 같이 보기 뼈대 | 떠 있는 위젯 + 폰 안 Whisper 받아쓰기 | 통과 · 처리 약 5초 / 덩어리 8~10초, 버린 덩어리 0 |
+| 2. Claude 연결 | 초보자 해설 · 번역 · 챕터 요약 · 압축 노트 | 첫 해설 성공 · 나머지 기능 확인 중 |
+
+## 하는 일
+
+- **🧒 초보자 해설:** 누르면 방금 들은 말까지 받아쓴 뒤, 최근 약 3분 + 지금까지 챕터 요약 + 내 프로필을 Claude Sonnet에 보내 카드로 설명합니다.
+  카드 형식: 📌 한 줄 요약 · ✅ 따라 하기 · ❓ 낯선 단어 · 🔄 한 것 vs 안 한 것 · ⚠️ 영상이 건너뛴 전제 · 🙋 나에게
+- **화면도 같이 보기 (선택):** 위젯을 잠깐 숨기고 화면 1장을 함께 보내 "어디를 누르라는 건지"까지 답합니다.
+- **최신 정보 확인 (선택):** 빨리 바뀌는 제품 얘기는 웹 검색(최대 2회)으로 확인합니다. Console에서 웹 검색이 켜져 있어야 합니다.
+- **챕터 요약:** 받아쓴 글이 4분 쌓일 때마다 Claude Haiku로 자동 요약합니다.
+- **압축 노트:** 챕터 요약과 해설 카드를 모아 전체 흐름 · 요점 · 따라 하기 체크리스트 · 용어집으로 정리하고 `다운로드/StudyProbe/notes`에 저장합니다.
+- **번역:** 최근 2분 외국어를 자연스러운 한국어로 옮깁니다.
+
+## 원칙
+
+- 소리는 폰 밖으로 나가지 않습니다. 받아쓰기는 폰 안의 Whisper가 합니다.
+- Claude는 버튼을 누를 때와 4분마다 챕터를 요약할 때만 부릅니다. 패널에 호출별 토큰과 영상별 누적 토큰이 보입니다.
+- 받아쓴 원문은 같이 보기를 멈추면 지워집니다. 노트 파일에는 요약과 해설만 남습니다.
+- API 키는 Android Keystore로 암호화해 폰 안에만 둡니다. 저장소에는 어떤 키도 올리지 않습니다.
+
+## 구조
+
+```
+app/src/main/
+├── cpp/
+│   ├── whisper.cpp/        # 서브모듈: ggml-org/whisper.cpp v1.9.6
+│   ├── sb_core.cpp/.h      # 받아쓰기 한 덩어리 (언어 감지, 빠른 모드 audio_ctx)
+│   ├── jni.cpp             # Kotlin ↔ C++ 연결
+│   └── CMakeLists.txt      # arm64, dotprod+fp16, OpenMP 끔
+└── java/com/studybuddy/probe/
+    ├── MainActivity.kt     # 권한 · 모델 내려받기 · API 키 · 프로필 · 설정
+    ├── CaptureService.kt   # MediaProjection 소리 캡처, 말 끊김 기준 8~12초 덩어리 자르기
+    ├── Transcriber.kt      # Whisper 받아쓰기 스레드, 밀리면 오래된 덩어리 버림
+    ├── CaptureState.kt     # 공유 상태 + 받아쓴 글 보관소
+    ├── OverlayController.kt# 떠 있는 AI 동그라미와 패널
+    ├── Session.kt          # 해설 · 번역 · 챕터 · 압축 노트, 노트 파일 저장
+    ├── ClaudeClient.kt     # Messages API 스트리밍 (외부 라이브러리 없음)
+    ├── Prompts.kt          # 해설자 지시문
+    ├── ScreenGrabber.kt    # '화면도 같이 보기' 캡처
+    ├── Secrets.kt          # API 키 암호화 보관
+    └── WhisperLib.kt       # 네이티브 라이브러리 진입점
+```
+
+## 빌드
+
+```bash
+git clone --recursive https://github.com/shingum08/StudyAG
+cd StudyAG/StudyProbe
+# local.properties 에 sdk.dir=<Android SDK 경로>
+./gradlew assembleRelease
+```
+
+- 필요: JDK 17 이상, Android SDK 36, NDK 28.2.13676358, CMake 3.31.6
+- arm64 전용입니다. 개인용이라 release 빌드도 디버그 키로 서명합니다 (Whisper 속도 때문에 release로 빌드).
+- 서브모듈 없이 받았다면: `git submodule update --init --depth 1`
+
+## 처음 설정 (폰)
+
+1. ① 녹음·알림 권한 → ② 다른 앱 위에 표시 → ③ 배터리 최적화 끄기
+2. ④ 받아쓰기 모델 내려받기 (small 약 190MB 권장, base 약 60MB)
+3. Claude 연결: [Claude Console](https://platform.claude.com/settings/keys)에서 만든 API 키 저장 → 연결 테스트
+4. 내 프로필 저장 → ⑤ 같이 보기 시작 → YouTube에서 AI 동그라미 누르기
+
+## 알려진 제약
+
+- **영상 제목 읽기는 빠져 있습니다.** 알림 접근 권한이 있는 APK는 Play 프로텍트가 설치를 막습니다. 필요하면 PC에서 ADB로 설치하는 빌드를 따로 만듭니다.
+- 같이 보기를 시작할 때마다 Android 캡처 동의 창이 뜹니다 (OS 정책).
+- 음악 찾기(ShazamKit)는 Apple 개발자 계정이 필요해 보류 중입니다.
