@@ -288,7 +288,7 @@ class OverlayController(
         }
         footer.text = buildString {
             if (s.lastCallTokens.isNotEmpty()) append(s.lastCallTokens)
-            if (s.sessionTokens > 0) append("\n이번 영상 누적 ${s.sessionTokens} 토큰")
+            if (s.sessionTokens > 0) append(String.format("\n이번 영상 %,d 토큰 · 약 $%.3f", s.sessionTokens, s.sessionUsd))
         }
         if (!panelShown) return
         if (scrollToTop) scroll.post { scroll.scrollTo(0, 0) }

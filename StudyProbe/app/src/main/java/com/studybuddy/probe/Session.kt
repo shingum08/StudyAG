@@ -62,11 +62,16 @@ class Session(
         if (chapters.isEmpty()) "(아직 없음)" else chapters.joinToString("\n\n") { "[${mmss(it.start)}~${mmss(it.end)}]\n${it.text}" }
     }
 
-    private fun recordUsage(u: ClaudeClient.Usage, label: String) {
+    private fun recordUsage(u: ClaudeClient.Usage, label: String, model: String) {
+        runCatching { UsageLog.add(ctx, label, model, u) }
+        val usd = UsageLog.costOf(model, u) ?: 0.0
         val line = "$label · 입력 ${u.input + u.cacheRead + u.cacheWrite}" +
             (if (u.cacheRead > 0) "(캐시 ${u.cacheRead})" else "") + " · 출력 ${u.output}" +
-            (if (u.searches > 0) " · 검색 ${u.searches}회" else "")
-        CaptureState.update { it.copy(lastCallTokens = line, sessionTokens = it.sessionTokens + u.total) }
+            (if (u.searches > 0) " · 검색 ${u.searches}회" else "") +
+            String.format(Locale.US, " · $%.4f", usd)
+        CaptureState.update {
+            it.copy(lastCallTokens = line, sessionTokens = it.sessionTokens + u.total, sessionUsd = it.sessionUsd + usd)
+        }
     }
 
     // ---------- 초보자 해설 ----------
@@ -108,7 +113,7 @@ class Session(
                 }
                 synchronized(cards) { cards.add(Card(now, "초보자 해설", text)) }
                 dirty = true
-                recordUsage(usage, "해설")
+                recordUsage(usage, "해설", sonnet)
                 CaptureState.update { it.copy(busy = null, card = text) }
             } catch (e: Exception) {
                 CaptureState.update { it.copy(busy = null, card = "해설을 받지 못했어요.\n${e.message}") }
@@ -138,7 +143,7 @@ class Session(
                 val (text, usage) = c.stream(haiku, Prompts.TRANSLATE, JSONArray().put(ClaudeClient.text(recent)), 1200) { partial ->
                     CaptureState.update { it.copy(card = partial) }
                 }
-                recordUsage(usage, "번역")
+                recordUsage(usage, "번역", haiku)
                 CaptureState.update { it.copy(busy = null, card = text) }
             } catch (e: Exception) {
                 CaptureState.update { it.copy(busy = null, card = "번역을 받지 못했어요.\n${e.message}") }
@@ -170,7 +175,7 @@ class Session(
             val (summary, usage) = c.stream(haiku, Prompts.CHAPTER, JSONArray().put(ClaudeClient.text(text)), 400)
             synchronized(chapters) { chapters.add(Chapter(from, to, summary)) }
             dirty = true
-            recordUsage(usage, "챕터 요약")
+            recordUsage(usage, "챕터", haiku)
             CaptureState.update { it.copy(chapters = chapters.size) }
         } catch (e: Exception) {
             CaptureState.update { it.copy(lastCallTokens = "챕터 요약 실패: ${e.message}") }
@@ -205,7 +210,7 @@ class Session(
                 }
                 note = text
                 dirty = true
-                recordUsage(usage, "압축 노트")
+                recordUsage(usage, "압축노트", sonnet)
                 val saved = saveNoteFile()
                 CaptureState.update { it.copy(busy = null, card = text, noteSavedTo = saved) }
             } catch (e: Exception) {

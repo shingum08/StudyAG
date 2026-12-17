@@ -129,6 +129,7 @@ class MainActivity : Activity() {
         }
         keyStatus = text("", 13f)
         button("연결 테스트 (Haiku, 약 30토큰)") { testConnection() }
+        button("📊 사용량 기록 보기") { startActivity(Intent(this, UsageActivity::class.java)) }
         refreshKeyStatus()
 
         text("내 프로필 ('나에게' 항목에 쓰임)", 15f, true)
@@ -226,7 +227,7 @@ class MainActivity : Activity() {
                 String.format(Locale.US, "덩어리 %d개 · 언어 %s · 처리 %.1f초/%.1f초 · 버림 %d", s.chunks, s.lang, s.lastProcMs / 1000.0, s.lastChunkMs / 1000.0, s.dropped),
             )
             appendLine(s.message)
-            if (s.sessionTokens > 0) appendLine("Claude 사용: ${s.sessionTokens} 토큰 · 챕터 ${s.chapters}개")
+            if (s.sessionTokens > 0) appendLine(String.format(Locale.US, "Claude 사용: %,d 토큰 · 약 $%.3f · 챕터 %d개", s.sessionTokens, s.sessionUsd, s.chapters))
             s.noteSavedTo?.let { appendLine("노트: $it") }
             if (s.transcript.isNotEmpty()) {
                 appendLine()
@@ -251,6 +252,7 @@ class MainActivity : Activity() {
                     model, "한 단어로만 답한다.",
                     org.json.JSONArray().put(ClaudeClient.text("연결 확인. '성공'이라고만 답해.")), 10,
                 )
+                runCatching { UsageLog.add(this, "연결테스트", model, u) }
                 "✅ 연결 성공 ($model 응답: $t · ${u.total}토큰)"
             } catch (e: Exception) {
                 "❌ ${e.message}"

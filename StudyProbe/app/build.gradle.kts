@@ -14,8 +14,8 @@ android {
         applicationId = "com.studybuddy.probe"
         minSdk = 29          // Android 10: AudioPlaybackCapture 최소 버전
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4-week3"
+        versionCode = 5
+        versionName = "0.5-usage"
         ndk { abiFilters += "arm64-v8a" }   // 갤럭시 S23 울트라
         externalNativeBuild {
             cmake { arguments += listOf("-DCMAKE_BUILD_TYPE=Release") }

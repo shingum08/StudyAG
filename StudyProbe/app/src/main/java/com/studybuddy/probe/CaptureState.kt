@@ -31,6 +31,7 @@ object CaptureState {
         val chapters: Int = 0,
         val lastCallTokens: String = "",
         val sessionTokens: Int = 0,
+        val sessionUsd: Double = 0.0,
         val noteSavedTo: String? = null,
     )
 

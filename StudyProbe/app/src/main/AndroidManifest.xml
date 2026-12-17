@@ -35,6 +35,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".UsageActivity"
+            android:exported="false"
+            android:label="사용량 기록" />
+
         <!-- 소리 캡처는 반드시 mediaProjection 유형의 포그라운드 서비스 안에서 (Android 14+) -->
         <service
             android:name=".CaptureService"
