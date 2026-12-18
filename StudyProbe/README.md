@@ -75,8 +75,8 @@ app/src/main/
 ## 빌드
 
 ```bash
-git clone --recursive https://github.com/shingum08/StudyAG
-cd StudyAG/StudyProbe
+git clone --recursive https://github.com/shingum08/StudyProbe
+cd StudyProbe/StudyProbe
 # local.properties 에 sdk.dir=<Android SDK 경로>
 ./gradlew assembleRelease
 ```
